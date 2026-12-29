@@ -59,7 +59,8 @@ class LoginResponse {
   factory LoginResponse.fromJson(Map<String, dynamic> json) {
     final data = (json['data'] as Map<String, dynamic>?) ?? json;
     final token = (data['token'] ?? '').toString();
-    final userMap = (data['user'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    final userMap =
+        (data['user'] as Map<String, dynamic>?) ?? <String, dynamic>{};
 
     return LoginResponse(
       status: (json['status'] ?? 'success').toString(),
@@ -67,5 +68,16 @@ class LoginResponse {
       token: token,
       user: User.fromJson(userMap),
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'status': status,
+      'message': message,
+      'data': {
+        'token': token,
+        'user': user.toJson(),
+      },
+    };
   }
 }

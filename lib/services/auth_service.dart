@@ -1,11 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
 
 import '../models/user_model.dart';
+import 'dio_client.dart';
 
 /// Exception khusus untuk kesalahan autentikasi yang siap ditampilkan di UI.
 class AuthException implements Exception {
@@ -20,86 +19,65 @@ class AuthException implements Exception {
 
 /// Service untuk mengelola proses login, sesi pengguna, dan penyimpanan JWT aman.
 class AuthService {
-  static const String baseUrl = 'https://garongdex-api.onrender.com';
+  static const String baseUrl = DioClient.baseUrl;
   static const String _tokenKey = 'garongdex_jwt_token';
   static const String _userKey = 'garongdex_user_profile';
-  static const Duration _timeout = Duration(seconds: 25);
 
   final FlutterSecureStorage _secureStorage;
-  final http.Client _httpClient;
+  final DioClient _dioClient;
 
   AuthService({
     FlutterSecureStorage? secureStorage,
-    http.Client? httpClient,
+    DioClient? dioClient,
   })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
-        _httpClient = httpClient ?? http.Client();
+        _dioClient = dioClient ?? DioClient();
 
   /// Melakukan login ke backend POST /api/auth/login dan menyimpan JWT secara aman.
   Future<LoginResponse> login({
     required String username,
     required String password,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/auth/login');
-
     try {
-      final response = await _httpClient
-          .post(
-            uri,
-            headers: const {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'username': username.trim(),
-              'password': password,
-            }),
-          )
-          .timeout(_timeout);
+      final response = await _dioClient.dio.post(
+        '/api/auth/login',
+        data: {
+          'username': username.trim(),
+          'password': password,
+        },
+        options: Options(extra: const {'requiresAuth': false}),
+      );
 
-      final Map<String, dynamic> decoded = _tryDecodeJson(response.body);
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final loginResponse = LoginResponse.fromJson(decoded);
-        if (loginResponse.token.isEmpty) {
-          throw const AuthException(
-            'Respons server tidak menyertakan token autentikasi.',
-          );
-        }
-
-        await _secureStorage.write(
-          key: _tokenKey,
-          value: loginResponse.token,
+      final decoded = DioClient.extractResponseMap(response.data);
+      final loginResponse = LoginResponse.fromJson(decoded);
+      if (loginResponse.token.isEmpty) {
+        throw const AuthException(
+          'Respons server tidak menyertakan token autentikasi.',
         );
-        await _secureStorage.write(
-          key: _userKey,
-          value: jsonEncode(loginResponse.user.toJson()),
-        );
-
-        return loginResponse;
       }
 
-      final serverMessage = (decoded['message'] ?? '').toString().trim();
-      final fallbackMessage = response.statusCode == 401
-          ? 'Username atau password salah.'
-          : 'Login gagal (kode ${response.statusCode}).';
-
-      throw AuthException(
-        serverMessage.isNotEmpty ? serverMessage : fallbackMessage,
-        statusCode: response.statusCode,
+      await _secureStorage.write(
+        key: _tokenKey,
+        value: loginResponse.token,
       );
+      await _secureStorage.write(
+        key: _userKey,
+        value: jsonEncode(loginResponse.user.toJson()),
+      );
+
+      return loginResponse;
     } on AuthException {
       rethrow;
-    } on TimeoutException {
-      throw const AuthException(
-        'Koneksi ke server habis waktu. Server mungkin sedang bangun, coba lagi.',
-      );
-    } on SocketException {
-      throw const AuthException(
-        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
-      );
-    } on http.ClientException {
-      throw const AuthException(
-        'Gagal menghubungi server GarongDex. Coba beberapa saat lagi.',
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      throw AuthException(
+        DioClient.extractErrorMessage(
+          e,
+          unauthorizedMessage: 'Username atau password salah.',
+          fallbackMessage: statusCode != null
+              ? 'Login gagal (kode $statusCode).'
+              : 'Gagal menghubungi server GarongDex. Coba beberapa saat lagi.',
+        ),
+        statusCode: statusCode,
       );
     } catch (_) {
       throw const AuthException(
@@ -127,11 +105,37 @@ class AuthService {
     }
   }
 
-  /// Mengecek apakah sesi token dan user masih tersimpan.
+  /// Mengecek apakah token JWT sudah melewati waktu kedaluwarsa (`exp`).
+  bool isTokenExpired(String token) {
+    final parts = token.split('.');
+    if (parts.length != 3) return true;
+    try {
+      final normalized = base64Url.normalize(parts[1]);
+      final payloadJson = utf8.decode(base64Url.decode(normalized));
+      final payload = jsonDecode(payloadJson);
+      if (payload is Map<String, dynamic> && payload['exp'] is num) {
+        final expSeconds = (payload['exp'] as num).toInt();
+        final expiry = DateTime.fromMillisecondsSinceEpoch(expSeconds * 1000);
+        return DateTime.now().isAfter(expiry);
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Mengecek apakah sesi token dan user masih tersimpan dan belum expired.
   Future<bool> hasActiveSession() async {
     final token = await getToken();
     final user = await getSavedUser();
-    return token != null && token.isNotEmpty && user != null;
+    if (token == null || token.isEmpty || user == null) {
+      return false;
+    }
+    if (isTokenExpired(token)) {
+      await logout();
+      return false;
+    }
+    return true;
   }
 
   /// Menghapus token dan data pengguna saat logout.
@@ -139,17 +143,5 @@ class AuthService {
     await _secureStorage.delete(key: _tokenKey);
     await _secureStorage.delete(key: _userKey);
   }
-
-  Map<String, dynamic> _tryDecodeJson(String body) {
-    if (body.trim().isEmpty) return <String, dynamic>{};
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        return decoded;
-      }
-      return <String, dynamic>{};
-    } catch (_) {
-      return <String, dynamic>{};
-    }
-  }
 }
+

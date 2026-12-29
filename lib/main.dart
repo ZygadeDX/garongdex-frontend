@@ -7,8 +7,9 @@ import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/garongdex_logo.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppTheme.loadSavedThemeMode();
   runApp(const GarongDexApp());
 }
 
@@ -23,11 +24,18 @@ class GarongDexApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'GarongDex',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: _AuthGate(authService: authService),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppTheme.themeModeNotifier,
+      builder: (context, themeMode, _) {
+        return MaterialApp(
+          title: 'GarongDex',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: themeMode,
+          home: _AuthGate(authService: authService),
+        );
+      },
     );
   }
 }

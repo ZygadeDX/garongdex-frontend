@@ -106,19 +106,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bottomBg = isDark ? AppTheme.darkBg : AppTheme.cream;
+    final iconColor =
+        isDark ? AppTheme.leafAccent : AppTheme.forestGreenMedium;
+    final footerColor = isDark
+        ? Colors.white70
+        : AppTheme.textSecondary.withValues(alpha: 0.9);
+
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
               AppTheme.forestGreen,
               AppTheme.forestGreenMedium,
-              AppTheme.cream,
-              AppTheme.cream,
+              bottomBg,
+              bottomBg,
             ],
-            stops: [0.0, 0.28, 0.28, 1.0],
+            stops: const [0.0, 0.28, 0.28, 1.0],
           ),
         ),
         child: SafeArea(
@@ -142,11 +150,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           _buildNatureBadge(),
                           const SizedBox(height: 20),
                           Card(
-                            elevation: 6,
+                            elevation: isDark ? 2 : 6,
                             shadowColor:
                                 AppTheme.forestGreen.withValues(alpha: 0.14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(24),
+                              side: isDark
+                                  ? BorderSide(
+                                      color: AppTheme.leafAccent
+                                          .withValues(alpha: 0.22),
+                                    )
+                                  : BorderSide.none,
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(24),
@@ -169,12 +183,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                       controller: _usernameController,
                                       enabled: !_isLoading,
                                       textInputAction: TextInputAction.next,
-                                      decoration: const InputDecoration(
+                                      decoration: InputDecoration(
                                         labelText: 'Username',
                                         hintText: 'Masukkan username Anda',
                                         prefixIcon: Icon(
                                           Icons.person_outline_rounded,
-                                          color: AppTheme.forestGreenMedium,
+                                          color: iconColor,
                                         ),
                                       ),
                                       validator: (value) {
@@ -197,9 +211,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       decoration: InputDecoration(
                                         labelText: 'Password',
                                         hintText: 'Masukkan password Anda',
-                                        prefixIcon: const Icon(
+                                        prefixIcon: Icon(
                                           Icons.lock_outline_rounded,
-                                          color: AppTheme.forestGreenMedium,
+                                          color: iconColor,
                                         ),
                                         suffixIcon: IconButton(
                                           tooltip: _obscurePassword
@@ -209,7 +223,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                             _obscurePassword
                                                 ? Icons.visibility_outlined
                                                 : Icons.visibility_off_outlined,
-                                            color: AppTheme.textSecondary,
+                                            color: footerColor,
                                           ),
                                           onPressed: () {
                                             setState(() {
@@ -262,17 +276,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               Icon(
                                 Icons.forest_rounded,
                                 size: 16,
-                                color: AppTheme.forestGreenMedium
-                                    .withValues(alpha: 0.75),
+                                color: iconColor.withValues(alpha: 0.85),
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                'Pendataan & Pemetaan Satwa Lingkungan',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppTheme.textSecondary
-                                      .withValues(alpha: 0.9),
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  'Pendataan & Pemetaan Satwa Lingkungan',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: footerColor,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],

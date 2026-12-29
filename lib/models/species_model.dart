@@ -19,6 +19,14 @@ class Species {
           : null,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
+    };
+  }
 }
 
 /// Hasil pengujian koneksi endpoint /api/species.

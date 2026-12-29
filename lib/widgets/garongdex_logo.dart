@@ -17,10 +17,13 @@ class GarongDexLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleColor = lightMode ? AppTheme.pureWhite : AppTheme.forestGreen;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = lightMode
+        ? AppTheme.pureWhite
+        : (isDark ? AppTheme.cream : AppTheme.forestGreen);
     final subtitleColor = lightMode
         ? AppTheme.cream.withValues(alpha: 0.9)
-        : AppTheme.textSecondary;
+        : (isDark ? Colors.white70 : AppTheme.textSecondary);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
