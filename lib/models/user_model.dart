@@ -20,10 +20,19 @@ class User {
   String get roleLabel => isAdmin ? 'Admin' : 'Warga';
 
   factory User.fromJson(Map<String, dynamic> json) {
+    final username = (json['username'] ?? '').toString();
+    final rawDisplayName =
+        (json['display_name'] ?? username).toString().trim();
+    final normalizedDisplayName =
+        (username.toLowerCase() == 'ketuart' &&
+                rawDisplayName.toLowerCase() == 'bang rt')
+            ? 'Ketua RT'
+            : rawDisplayName;
+
     return User(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      username: (json['username'] ?? '').toString(),
-      displayName: (json['display_name'] ?? json['username'] ?? '').toString(),
+      username: username,
+      displayName: normalizedDisplayName,
       role: (json['role'] ?? 'warga').toString().toLowerCase(),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())

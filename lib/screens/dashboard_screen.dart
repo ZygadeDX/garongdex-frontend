@@ -7,6 +7,7 @@ import '../models/species_model.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/collection_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/garongdex_logo.dart';
 import 'creature_detail_screen.dart';
@@ -41,6 +42,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   late final AuthService _authService;
   late final ApiService _apiService;
+  late final CollectionService _collectionService;
   final TextEditingController _searchController = TextEditingController();
 
   int _currentIndex = 0;
@@ -48,6 +50,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _isLoadingCreatures = true;
   SpeciesTestResult? _speciesTestResult;
   List<Creature> _creatures = const [];
+  Set<int> _collectedIds = <int>{};
   String? _creaturesError;
 
   String? _selectedJenis;
@@ -59,6 +62,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _authService = widget.authService ?? AuthService();
     _apiService =
         widget.apiService ?? ApiService(authService: _authService);
+    _collectionService = CollectionService();
     _loadInitialData();
   }
 
@@ -72,7 +76,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await Future.wait([
       _testSpeciesEndpoint(),
       _loadCreatures(),
+      _loadCollection(),
     ]);
+  }
+
+  Future<void> _loadCollection() async {
+    final ids =
+        await _collectionService.getCollectedIds(widget.user.username);
+    if (!mounted) return;
+    setState(() {
+      _collectedIds = ids;
+    });
   }
 
   Future<void> _testSpeciesEndpoint() async {
@@ -229,6 +243,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final tabs = [
       _buildDexTab(),
+      _buildCollectionTab(),
       _buildMapTab(),
       _buildProfileTab(),
       _buildAboutTab(),
@@ -302,6 +317,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: Icon(Icons.pets_outlined),
             selectedIcon: Icon(Icons.pets_rounded),
             label: 'Dex',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.catching_pokemon_outlined),
+            selectedIcon: Icon(Icons.catching_pokemon_rounded),
+            label: 'Koleksi',
           ),
           NavigationDestination(
             icon: Icon(Icons.map_outlined),
@@ -674,6 +694,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Column(
       children: _creatures.map((creature) {
+        final isCollected = _collectedIds.contains(creature.id);
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
           child: ListTile(
@@ -698,9 +719,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
               ),
             ),
-            title: Text(
-              '${creature.namaPanggilan} (${creature.displayCode})',
-              style: const TextStyle(fontWeight: FontWeight.w700),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${creature.namaPanggilan} (${creature.displayCode})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (isCollected)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.leafAccent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'Sudah Dikoleksi',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.forestGreenMedium,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             subtitle: Text(
               '${creature.jenisHewan} • ${creature.sifat} • Preman ${creature.levelPreman}/10\nLapak: ${creature.lapak}',
@@ -715,14 +761,164 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     apiService: _apiService,
                     speciesList:
                         _speciesTestResult?.speciesList ?? const <Species>[],
+                    isCollected: isCollected,
+                    collectionService: _collectionService,
                   ),
                 ),
               );
               _loadCreatures();
+              _loadCollection();
             },
           ),
         );
       }).toList(),
+    );
+  }
+
+  Widget _buildCollectionTab() {
+    final collectedCreatures =
+        _creatures.where((c) => _collectedIds.contains(c.id)).toList();
+    final total = _creatures.length;
+    final progress = total > 0 ? collectedCreatures.length / total : 0.0;
+
+    return RefreshIndicator(
+      color: AppTheme.forestGreen,
+      onRefresh: _loadInitialData,
+      child: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.catching_pokemon_rounded,
+                        color: AppTheme.forestGreenLight,
+                        size: 26,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Koleksi GarongDex: ${collectedCreatures.length} / $total Satwa',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 10,
+                      backgroundColor: AppTheme.creamDark,
+                      color: AppTheme.forestGreenLight,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (collectedCreatures.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.catching_pokemon_outlined,
+                      size: 48,
+                      color: AppTheme.forestGreenMedium,
+                    ),
+                    SizedBox(height: 10),
+                    Text(
+                      'Belum ada satwa di koleksi',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'Buka detail satwa di tab Dex lalu tekan "Tangkap Penampakan!" untuk mengoleksinya.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...collectedCreatures.map(
+              (creature) => Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(14),
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: creature.fotoUrl != null &&
+                              creature.fotoUrl!.isNotEmpty
+                          ? Image.network(
+                              creature.fotoUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                color: AppTheme.creamDark,
+                                child: const Icon(Icons.pets_rounded),
+                              ),
+                            )
+                          : Container(
+                              color: AppTheme.creamDark,
+                              child: const Icon(Icons.pets_rounded),
+                            ),
+                    ),
+                  ),
+                  title: Text(
+                    '${creature.namaPanggilan} (${creature.displayCode})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    'Sudah Dikoleksi • Terlihat ${creature.jumlahTerlihat}x\nLapak: ${creature.lapak}',
+                  ),
+                  trailing: const Icon(
+                    Icons.verified_rounded,
+                    color: AppTheme.forestGreenLight,
+                  ),
+                  onTap: () async {
+                    await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => CreatureDetailScreen(
+                          creature: creature,
+                          user: widget.user,
+                          apiService: _apiService,
+                          speciesList: _speciesTestResult?.speciesList ??
+                              const <Species>[],
+                          isCollected: true,
+                          collectionService: _collectionService,
+                        ),
+                      ),
+                    );
+                    _loadCreatures();
+                    _loadCollection();
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -899,9 +1095,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
+                final parentContext = this.context;
                 Navigator.of(context).pop();
-                Navigator.of(this.context).push(
+                await Navigator.of(parentContext).push(
                   MaterialPageRoute(
                     builder: (_) => CreatureDetailScreen(
                       creature: creature,
@@ -909,9 +1106,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       apiService: _apiService,
                       speciesList:
                           _speciesTestResult?.speciesList ?? const <Species>[],
+                      isCollected: _collectedIds.contains(creature.id),
+                      collectionService: _collectionService,
                     ),
                   ),
                 );
+                _loadCreatures();
+                _loadCollection();
               },
               child: const Text('Buka KTP Garong'),
             ),

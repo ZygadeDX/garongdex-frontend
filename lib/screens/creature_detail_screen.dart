@@ -6,6 +6,7 @@ import '../models/creature_model.dart';
 import '../models/species_model.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
+import '../services/collection_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/catch_sighting_dialog.dart';
 import 'creature_form_screen.dart';
@@ -16,6 +17,8 @@ class CreatureDetailScreen extends StatefulWidget {
   final User user;
   final ApiService apiService;
   final List<Species> speciesList;
+  final bool isCollected;
+  final CollectionService? collectionService;
 
   const CreatureDetailScreen({
     super.key,
@@ -23,6 +26,8 @@ class CreatureDetailScreen extends StatefulWidget {
     required this.user,
     required this.apiService,
     this.speciesList = const [],
+    this.isCollected = false,
+    this.collectionService,
   });
 
   @override
@@ -33,6 +38,8 @@ class _CreatureDetailScreenState extends State<CreatureDetailScreen>
     with SingleTickerProviderStateMixin {
   late Creature _creature;
   late final AnimationController _flipController;
+  late final CollectionService _collectionService;
+  late bool _isCollected;
   bool _isBackVisible = false;
   bool _isCatching = false;
   bool _isDeleting = false;
@@ -41,6 +48,8 @@ class _CreatureDetailScreenState extends State<CreatureDetailScreen>
   void initState() {
     super.initState();
     _creature = widget.creature;
+    _isCollected = widget.isCollected;
+    _collectionService = widget.collectionService ?? CollectionService();
     _flipController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 520),
@@ -82,10 +91,18 @@ class _CreatureDetailScreenState extends State<CreatureDetailScreen>
       },
     );
 
+    if (updated != null) {
+      await _collectionService.markAsCollected(
+        widget.user.username,
+        _creature.id,
+      );
+    }
+
     if (!mounted) return;
     setState(() {
       if (updated != null) {
         _creature = updated;
+        _isCollected = true;
       }
       _isCatching = false;
     });
@@ -258,21 +275,62 @@ class _CreatureDetailScreenState extends State<CreatureDetailScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppTheme.forestGreen,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _creature.displayCode,
-                    style: const TextStyle(
-                      color: AppTheme.pureWhite,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.forestGreen,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _creature.displayCode,
+                        style: const TextStyle(
+                          color: AppTheme.pureWhite,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (_isCollected) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.leafAccent.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.leafAccent,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 13,
+                              color: AppTheme.forestGreenMedium,
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Sudah Dikoleksi',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.forestGreenMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 Chip(
                   label: Text(_creature.sifat),
